@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Add Movie — BRGlobal (Support only)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="left"><div class="logo"><span class="logo-accent">BR</span>Global Support</div></div>
+    <div class="right"><nav class="main-nav"><a href="index.html">Home</a><a href="support.html">Support</a></nav></div>
+  </header>
+
+  <main>
+    <section class="movies-section">
+      <h2>Add Movie (Support Only)</h2>
+
+      <div class="premium-card" id="gate">
+        <p class="subtle">This page is protected. Please enter the secret ID to access the add-movie form.</p>
+        <div style="margin-top:8px;display:flex;gap:8px;">
+          <input id="secret" type="password" placeholder="Enter secret ID (e.g. MAA)" style="padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,0.06);background:rgba(255,255,255,0.02);color:#fff;">
+          <button id="unlock" class="btn">Unlock</button>
+        </div>
+      </div>
+
+      <div class="form-card" id="addForm" style="display:none;max-width:900px;">
+        <h3>Add new movie</h3>
+        <p class="subtle">Fill in the details below and click Add. New items are stored locally and will appear on the homepage.</p>
+
+        <div class="add-grid">
+          <div class="left-col">
+            <div class="poster-area" id="posterArea">
+              <img id="preview" class="img-preview" src="" alt="Poster preview" style="display:none;">
+              <div class="preview-info">Poster preview will appear here when you paste an image URL. Use a high-resolution poster for best result.</div>
+            </div>
+            <div class="upload-hint subtle">Poster must be a publicly accessible image URL (JPG/PNG). Drag & drop an image URL into the field or paste it.</div>
+          </div>
+
+          <div class="right-col">
+            <label>Title</label>
+            <input id="mtitle" type="text" placeholder="Movie title" required>
+
+            <label>Poster Image URL</label>
+            <input id="mimg" type="url" placeholder="https://.../poster.jpg" required>
+
+            <div style="display:flex;gap:8px;">
+              <div style="flex:1">
+                <label>Year</label>
+                <input id="myear" type="number" placeholder="e.g. 2024">
+              </div>
+              <div style="flex:1">
+                <label>Rating (optional)</label>
+                <input id="mrating" type="number" step="0.1" min="0" max="10" placeholder="e.g. 8.2">
+              </div>
+            </div>
+
+            <label>Movie URL (YouTube / embed / direct)</label>
+            <input id="murl" type="url" placeholder="https://youtube.com/watch?v=... (optional)">
+
+            <fieldset style="border:0;padding:0;margin:10px 0">
+              <legend style="font-weight:700;margin-bottom:8px">Download links (optional)</legend>
+              <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                <input id="mdownload_sd" type="url" placeholder="SD download URL (e.g. 480p)">
+                <input id="mfile_sd" type="file" accept="video/*" title="Upload SD file (optional)">
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+                <input id="mdownload_hd" type="url" placeholder="HD download URL (e.g. 720p)">
+                <input id="mfile_hd" type="file" accept="video/*" title="Upload HD file (optional)">
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input id="mdownload_fhd" type="url" placeholder="Full HD download URL (e.g. 1080p)">
+                <input id="mfile_fhd" type="file" accept="video/*" title="Upload Full HD file (optional)">
+              </div>
+            </fieldset>
+
+            <div style="display:flex;gap:8px;margin-top:8px;">
+              <button id="addBtn" class="btn">Add Movie</button>
+              <button id="backBtn" class="copy-btn">Back to Home</button>
+            </div>
+            <p class="subtle" style="margin-top:8px;">Note: This is a demo. In production the form would be authenticated and submissions saved to a server database. Downloads require Premium access.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><p>© BRGlobal — Demo UI. Support Phone: <a href="tel:9935266269">9935266269</a></p></footer>
+
+  <script>
+  // secret gate (simple client-side check)
+    const SECRET = 'MAA'; // case-sensitive by design per request
+    const unlock = document.getElementById('unlock');
+    const secretInput = document.getElementById('secret');
+    const addForm = document.getElementById('addForm');
+    const gate = document.getElementById('gate');
+
+    unlock.addEventListener('click', () => {
+      const v = String(secretInput.value || '').trim();
+      if (v === SECRET) {
+        gate.style.display = 'none';
+        addForm.style.display = 'block';
+      } else {
+        alert('Invalid secret ID. Access denied.');
+      }
+    });
+
+  // allow Enter to unlock
+    secretInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') unlock.click(); });
+
+    // handle adding a movie to localStorage
+    const USER_KEY = 'brglobal_user_movies';
+    const preview = document.getElementById('preview');
+    const mimgInput = document.getElementById('mimg');
+
+    // IndexedDB helper for storing uploaded files
+    function openMediaDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open('brglobal_media', 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains('media')) db.createObjectStore('media', { keyPath: 'id', autoIncrement: true });
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    function saveFileToDB(file) {
+      return openMediaDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('media', 'readwrite');
+        const store = tx.objectStore('media');
+        const item = { name: file.name, type: file.type, size: file.size, blob: file, created: Date.now() };
+        const req = store.add(item);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      }));
+    }
+
+    // live preview updates
+    mimgInput.addEventListener('input', () => {
+      const url = String(mimgInput.value || '').trim();
+      if (!url) { preview.style.display = 'none'; preview.src = ''; preview.dataset.error = '0'; return; }
+      preview.style.display = 'block';
+      preview.dataset.error = '0';
+      preview.src = url;
+    });
+
+    preview.addEventListener('error', () => {
+      preview.dataset.error = '1';
+      preview.alt = 'Failed to load image';
+      preview.style.opacity = 0.6;
+    });
+    preview.addEventListener('load', () => {
+      preview.dataset.error = '0';
+      preview.alt = 'Poster preview';
+      preview.style.opacity = 1;
+    });
+
+    document.getElementById('addBtn').addEventListener('click', async () => {
+      const title = document.getElementById('mtitle').value.trim();
+      const img = document.getElementById('mimg').value.trim();
+      const year = Number(document.getElementById('myear').value) || undefined;
+      const rating = Number(document.getElementById('mrating').value) || undefined;
+      const url = document.getElementById('murl').value.trim() || undefined;
+      const sd = document.getElementById('mdownload_sd').value.trim();
+      const hd = document.getElementById('mdownload_hd').value.trim();
+      const fhd = document.getElementById('mdownload_fhd').value.trim();
+      const fileSd = document.getElementById('mfile_sd').files[0];
+      const fileHd = document.getElementById('mfile_hd').files[0];
+      const fileFhd = document.getElementById('mfile_fhd').files[0];
+
+      if (!title || !img) return alert('Please enter at least a title and image URL.');
+      if (preview.dataset.error === '1') return alert('The poster image failed to load. Please verify the image URL before adding.');
+
+      // build download array (qualities) if provided. Uploaded files will be saved to IndexedDB
+      const downloadLinks = [];
+      if (sd) downloadLinks.push({ label: 'SD (480p)', quality: 'sd', url: sd });
+      if (hd) downloadLinks.push({ label: 'HD (720p)', quality: 'hd', url: hd });
+      if (fhd) downloadLinks.push({ label: 'Full HD (1080p)', quality: 'fhd', url: fhd });
+
+      // Save uploaded files and link them by mediaId
+      try {
+        const uploads = [];
+        if (fileSd) uploads.push(saveFileToDB(fileSd).then(id => ({ label: 'SD (480p)', quality: 'sd', mediaId: id })));
+        if (fileHd) uploads.push(saveFileToDB(fileHd).then(id => ({ label: 'HD (720p)', quality: 'hd', mediaId: id })));
+        if (fileFhd) uploads.push(saveFileToDB(fileFhd).then(id => ({ label: 'Full HD (1080p)', quality: 'fhd', mediaId: id })));
+        const uploaded = await Promise.all(uploads);
+        uploaded.forEach(u => downloadLinks.push(u));
+      } catch (err) {
+        return alert('Failed to save uploaded file(s) to local storage (IndexedDB).');
+      }
+
+      const entry = { title, img, year, url };
+      if (rating) entry.rating = rating;
+      if (downloadLinks.length === 1 && downloadLinks[0].url) entry.download = downloadLinks[0].url; // keep backward compat
+      else if (downloadLinks.length === 1 && downloadLinks[0].mediaId) entry.download = [downloadLinks[0]];
+      else if (downloadLinks.length > 1) entry.download = downloadLinks; // array of qualities (objects)
+      try {
+        const existing = JSON.parse(localStorage.getItem(USER_KEY) || '[]');
+        existing.unshift(entry); // newest first
+        localStorage.setItem(USER_KEY, JSON.stringify(existing));
+        alert('Movie added locally. Open the homepage to see it listed.');
+        // clear fields
+        document.getElementById('mtitle').value = '';
+        document.getElementById('mimg').value = '';
+        document.getElementById('myear').value = '';
+        document.getElementById('murl').value = '';
+        document.getElementById('mdownload_sd').value = '';
+        document.getElementById('mdownload_hd').value = '';
+        document.getElementById('mdownload_fhd').value = '';
+        preview.style.display = 'none'; preview.src = ''; preview.dataset.error = '0';
+      } catch (err) {
+        alert('Failed to save movie (localStorage error).');
+      }
+    });
+
+    document.getElementById('backBtn').addEventListener('click', () => { location.href = 'index.html'; });
+  </script>
+</body>
+</html>
